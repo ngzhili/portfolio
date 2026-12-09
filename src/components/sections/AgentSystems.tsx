@@ -92,6 +92,15 @@ export function AgentSystems() {
                 ))}
               </ul>
 
+              {sys.deepDive && (
+                <a
+                  href={sys.deepDive.href}
+                  className="mt-5 inline-flex w-fit items-center gap-1.5 font-mono text-sm text-cyan underline decoration-dotted underline-offset-4 transition-colors duration-[var(--m-dur)] hover:text-text"
+                >
+                  {sys.deepDive.label} <span aria-hidden>↓</span>
+                </a>
+              )}
+
               <div className="mt-6 flex flex-wrap gap-2 border-t border-border pt-4">
                 {sys.tags.map((t) => (
                   <Tag key={t}>{t}</Tag>

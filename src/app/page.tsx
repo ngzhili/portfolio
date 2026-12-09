@@ -3,6 +3,7 @@
  * Each section is its own component under src/components/sections/.
  */
 import { Hero } from '@/components/sections/Hero';
+import { AgentRuntime } from '@/components/sections/AgentRuntime';
 import { AgentSystems } from '@/components/sections/AgentSystems';
 import { Experience } from '@/components/sections/Experience';
 import { Projects } from '@/components/sections/Projects';
@@ -18,12 +19,13 @@ export default function HomePage() {
     <>
       <Hero />
       <AgentSystems />
+      <AgentRuntime />
       <Experience />
       <Skills />
       <Projects />
       <Publications />
-      <Certifications />
       <Awards />
+      <Certifications />
       <About />
       <Contact />
     </>

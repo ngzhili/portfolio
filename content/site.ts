@@ -124,17 +124,10 @@ export const experience: Experience[] = [
     description:
       'Chief architect of the organization-wide GenAIOps platform (the "golden path") that standardizes how teams build and deploy GenAI models and multi-agent applications to production — adopted by 20 teams and applications, cutting time-to-production from 5 weeks to 2 days.',
     highlights: [
-      'Architected the full agentic stack — agent harnesses, an OpenAI-compatible model gateway, an MCP tool-server registry, evaluation, observability, memory, skills, knowledge retrieval, and sandboxed execution.',
-      'Built the agent-harness runtime: every conversation runs in its own gVisor-isolated sandbox pod on Kubernetes behind a stateless control plane, with all egress and credentials brokered by a separate proxy so agents never hold secrets. Warm pools, persistent per-conversation storage, and snapshot/restore let sessions resume on demand — load-tested to 150 concurrent sandboxes on a 3-node cluster with sub-second warm starts.',
-      'Operated on-premise GPU inference microservices (A100/H100/H200 clusters) with autoscaling, dashboards, and observability — ~10k requests/day across 5 applications at 99.9% uptime over 12 months in an air-gapped environment.',
-      'Designed an event-driven data platform for on-prem LLM training datasets (RabbitMQ topic exchanges, dead-letter replay, byte-offset row indexing, PostgreSQL) built to scale to billions of files and petabytes of data. After profiling showed a GIL-bound, disk-IOPS-limited workload, merged the two-pass extract-then-index pipeline into a single-read consumer and scaled it to 16 replicas — large-file indexing throughput rose from 22 to 130 files/s (5.8×) with one disk read per file instead of two.',
-      'Scaled multilingual (Southeast Asian languages), multimodal RAG with citation-backed answers over millions of files across 8 document types (PDF, Office, images, text) using adaptive retrieval, self-reflection, and multi-turn memory — answer accuracy rose from 28% to 86% on a 2,000-pair internal benchmark.',
-      'Built an automated RAG benchmarking framework that generates synthetic multilingual QA pairs verified by LLM-as-a-judge with human review of a sample — evaluation turnaround fell from ~20 days of manual review to 6 hours; adopted by 10 of the 20 platform teams.',
-      'Designed and launched full-stack AI chatbot platforms (React/TypeScript, FastAPI) with real-time streaming of agent steps, tool execution, state synchronization, and human-in-the-loop workflows — ~2,000 registered users, ~450 monthly active users, ~200 messages/day, 85% thumbs-up rating.',
-      'Drove adoption of agentic coding (Claude Code, served through the on-prem model gateway) across the entire 20-engineer team in an air-gapped environment — median issue-open-to-merge lead time fell from 5 days to 1 day across ~40 features in 3 months.',
-      'Built CI/CD pipelines for the chatbot platforms across development, testing, and production — releases moved from weekly to daily, and release preparation fell from 2 days to 30 minutes.',
+      'Architected the full agentic stack — agent harnesses, an OpenAI-compatible model gateway, an MCP tool-server registry, evaluation, observability, memory, skills, knowledge retrieval, and sandboxed execution. The individual systems are detailed under Agent systems above.',
       'Gathered requirements from operational users and iterated directly with end users to ship 4 GenAI products from concept to production. Awarded 3× Group Performance Award and selected for DSO\'s Leadership Development Programme (management fast-track, top 5% of eligible engineers).',
       'Led 5-engineer project teams and mentored 5 engineers through onboarding, design reviews, and code reviews — 3 now independently own production services.',
+      'Drove adoption of agentic coding (Claude Code, served through the on-prem model gateway) across the entire 20-engineer team in an air-gapped environment — median issue-open-to-merge lead time fell from 5 days to 1 day across ~40 features in 3 months.',
     ],
   },
   {
@@ -204,6 +197,66 @@ export const experience: Experience[] = [
   },
 ];
 
+// ── Agent runtime (scroll-driven infra diagram) ──────────────────────────────
+// The "How the sandboxed agent runtime works" deep dive, right after Agent
+// systems. One stage per scroll step; the diagram (RuntimeDiagram.tsx) is
+// choreographed to these five stages in this order, so reword them freely but
+// keep the count and the order. `labels` are the names drawn in the diagram:
+// rename a product (e.g. the egress proxy or secret manager) here.
+export const agentRuntime = {
+  eyebrow: 'Deep dive',
+  title: 'How the sandboxed agent runtime works',
+  intro:
+    'A closer look at system 02 above: every conversation gets its own gVisor sandbox on Kubernetes, while secrets and the open internet stay outside it.',
+  stages: [
+    {
+      title: 'A request arrives',
+      body: 'A message reaches the stateless control plane, which hands it to the orchestrator queue. No conversation state lives in the API tier, so it scales horizontally.',
+    },
+    {
+      title: 'Schedule onto capacity',
+      body: 'The orchestrator checks CPU and memory headroom on each node and claims a pre-booted sandbox from the warm pool for a sub-second start. In a burst it cold-starts more pods where capacity allows and queues the rest instead of overcommitting.',
+    },
+    {
+      title: 'Inside the sandbox',
+      body: 'The agent harness runs its plan → tool → reflect loop inside a gVisor-isolated pod. Every outbound call goes through the egress proxy. Allowlisted hosts pass, with credentials injected by the proxy from the secret manager. Anything else is blocked. The agent never holds a secret.',
+    },
+    {
+      title: 'Idle → snapshot → scale down',
+      body: 'When a conversation goes quiet, its idle TTL expires. The workspace and conversation state are snapshotted to persistent storage and the pod shuts down, freeing capacity for active sessions.',
+    },
+    {
+      title: 'Resume on demand',
+      body: 'When the user comes back, the orchestrator restores the snapshot into a warm sandbox and the conversation picks up where it left off, without a cold boot or lost context.',
+    },
+  ],
+  labels: {
+    client: 'you',
+    clientSub: 'chat UI',
+    api: 'API',
+    apiSub: 'stateless control plane',
+    orchestrator: 'orchestrator',
+    orchestratorSub: 'queue · scheduler · warm pool',
+    cluster: 'Kubernetes · gVisor runtime',
+    egress: 'egress proxy',
+    egressSub: 'allowlist · deny by default',
+    secrets: 'secret manager',
+    secretsSub: 'tokens stay outside the sandbox',
+    allowed: 'LLM gateway · MCP tools',
+    blocked: 'unknown host',
+    store: 'persistent storage',
+    storeSub: 'per-conversation volume · snapshots',
+    sandbox: 'sandbox pod · gVisor',
+    harness: 'agent harness',
+    conversation: 'conv-7f3a',
+  },
+  metrics: [
+    { value: '150', label: 'concurrent sandboxes (load test)' },
+    { value: '3', label: 'nodes' },
+    { value: '<1s', label: 'warm start' },
+  ],
+};
+
 // ── Agent systems (featured GenAI work) ──────────────────────────────────────
 // Shown in the "Agent systems" section right after the hero. Mark one entry
 // `featured` to give it the full-width card with the stack-layer chips.
@@ -216,6 +269,8 @@ export type AgentSystem = {
   metric?: { value: string; label: string };
   // Optional row of small chips (used on the featured card for stack layers).
   layers?: string[];
+  // Optional link to an in-page deep dive (e.g. the runtime scrollytelling).
+  deepDive?: { href: string; label: string };
   featured?: boolean;
 };
 
@@ -228,9 +283,6 @@ export const agentSystems: AgentSystem[] = [
       'Cut time-to-production from 5 weeks to 2 days by giving every team the same agent harnesses, OpenAI-compatible model gateway, MCP tool-server registry, evaluation, observability, and sandboxed execution.',
       'Designed the memory, skills, and knowledge-retrieval layers shared across agent products.',
       'Shipped 4 GenAI products from concept to production, iterating directly with operational end users; awarded 3× Group Performance Award.',
-      'Drove Claude Code adoption through the on-prem gateway across the 20-engineer team in an air-gapped environment: median issue-open-to-merge lead time fell from 5 days to 1 day across ~40 features in 3 months.',
-      'Led 5-engineer project teams and mentored 5 engineers; 3 now independently own production services.',
-      'Selected for DSO\'s Leadership Development Programme (top 5% of eligible engineers).',
     ],
     layers: ['runtime', 'harness', 'gateway', 'tools', 'memory', 'skills', 'retrieval', 'eval', 'observability', 'sandbox'],
     tags: ['Multi-agent Orchestration', 'LangGraph', 'MCP', 'Python', 'FastAPI', 'Observability', 'Evaluation'],
@@ -248,6 +300,7 @@ export const agentSystems: AgentSystem[] = [
     ],
     tags: ['gVisor', 'Kubernetes', 'Sandboxing', 'Agent Harnesses'],
     metric: { value: '150', label: 'concurrent sandboxes, 3 nodes' },
+    deepDive: { href: '#agent-runtime', label: 'See how it works' },
   },
   {
     title: 'Streaming agent chat platform with Human-in-the-Loop',
@@ -493,6 +546,15 @@ export type Certification = {
 
 export const certifications: Certification[] = [
   {
+    title: 'Certified SAFe® Product Owner / Product Manager (POPM)',
+    issuer: 'SAFe by Scaled Agile, Inc.',
+    date: 'Dec 2026',
+    credentialUrl: '',
+    logo: '/logos/scaled-agile.jpg',
+    description:
+      'Certified in the Product Owner / Product Manager role within the Scaled Agile Framework: turning strategy into features and stories, managing the program backlog, and planning and delivering value across agile teams in an Agile Release Train.',
+  },
+  {
     title: 'Certified Scrum Product Owner® (CSPO)',
     issuer: 'Scrum Alliance',
     date: 'Sep 2026',
@@ -554,161 +616,6 @@ export const certifications: Certification[] = [
     logo: '/logos/deeplearningai.png',
     description:
       'Built neural network architectures such as Convolutional Neural Networks, Recurrent Neural Networks, LSTMs, and Transformers, and learned to improve them with strategies like Dropout, BatchNorm, and Xavier/He initialization. Mastered these concepts and their industry applications using Python and TensorFlow, tackling real-world cases such as speech recognition, music synthesis, chatbots, machine translation, and natural language processing.',
-  },
-  {
-    title: 'Sequence Models',
-    issuer: 'DeepLearning.AI',
-    date: 'Jul 2023',
-    credentialUrl: 'https://coursera.org/share/a002bbde0c776b58191c7b5bb097de21',
-    logo: '/logos/deeplearningai.png',
-    description:
-      'The fifth course of the Deep Learning Specialization: building and training Recurrent Neural Networks (RNNs) and variants such as GRUs and LSTMs; applying RNNs to character-level language modeling; gaining experience with NLP and word embeddings; and using HuggingFace tokenizers and transformer models to solve NLP tasks such as NER and Question Answering.',
-  },
-  {
-    title:
-      'Improving Deep Neural Networks: Hyperparameter Tuning, Regularization and Optimization',
-    issuer: 'DeepLearning.AI',
-    date: 'May 2023',
-    credentialUrl:
-      'https://www.coursera.org/account/accomplishments/certificate/D7VTDA49KV6A',
-    logo: '/logos/deeplearningai.png',
-    description:
-      'The second course of the Deep Learning Specialization: best practices to train and develop test sets and analyze bias/variance; standard techniques such as initialization, L2 and dropout regularization, hyperparameter tuning, batch normalization, and gradient checking; and a variety of optimization algorithms — mini-batch gradient descent, Momentum, RMSprop and Adam — implemented in TensorFlow.',
-  },
-  {
-    title: 'Convolutional Neural Networks',
-    issuer: 'DeepLearning.AI',
-    date: 'Aug 2022',
-    credentialUrl:
-      'https://www.coursera.org/account/accomplishments/certificate/CMNX7Q6757TP',
-    logo: '/logos/deeplearningai.png',
-    description:
-      'Build convolutional neural networks, including recent variations such as residual networks; apply convolutional networks to visual detection and recognition tasks; and use neural style transfer to generate art and apply these algorithms to image, video, and other 2D/3D data.',
-  },
-  {
-    title: 'Structuring Machine Learning Projects',
-    issuer: 'DeepLearning.AI',
-    date: 'Aug 2022',
-    credentialUrl: 'https://coursera.org/share/0d69dde397164f5d06bd1a461453fc3a',
-    logo: '/logos/deeplearningai.png',
-    description:
-      'Learn how to build a successful machine learning project and practice decision-making as a machine learning project leader.',
-  },
-  {
-    title: 'Neural Networks and Deep Learning',
-    issuer: 'DeepLearning.AI',
-    date: 'Jul 2022',
-    credentialUrl:
-      'https://www.coursera.org/account/accomplishments/verify/5ULX7M8V8SAK',
-    logo: '/logos/deeplearningai.png',
-    description:
-      'Build, train, and apply fully connected deep neural networks; implement efficient (vectorized) neural networks; identify key parameters in a neural network’s architecture; and apply deep learning to applications.',
-  },
-  {
-    title: 'Managing Big Data with MySQL',
-    issuer: 'Coursera',
-    date: 'Jan 2022',
-    credentialUrl: 'https://coursera.org/share/c8080b0dbc12a0cfac2ca9ea209a013f',
-    logo: '/logos/coursera.png',
-    description:
-      'Introduction to using relational databases and entity-relationship diagrams in business analysis.',
-  },
-  {
-    title: 'Pandas for Data Science',
-    issuer: 'Coursera',
-    date: 'Aug 2021',
-    credentialUrl: 'https://coursera.org/share/2681fa58d135ecc4519a293a10e674d5',
-    logo: '/logos/coursera.png',
-    description:
-      'Introduction to using the Pandas library for data manipulation, transformation, cleaning, querying, and imputation in Data Science.',
-  },
-  {
-    title: 'Certified SolidWorks Professional in Mechanical Design (CSWP-MD)',
-    issuer: 'Dassault Systèmes',
-    date: 'May 2021',
-    credentialUrl: 'https://cv.virtualtester.com/qr/?b=SLDWRKS&i=C-V8FB9JTUAD',
-    logo: '/logos/solidworks.png',
-    description:
-      'A Certified SOLIDWORKS Professional has successfully passed the advanced skills examination, proving the ability to design and analyze parametric parts and moveable assemblies using a variety of complex features in SOLIDWORKS software.',
-  },
-  {
-    title: 'Data Science on Google Cloud',
-    issuer: 'Google Cloud – Qwiklabs',
-    date: 'Jun 2020',
-    credentialUrl:
-      'https://google-run.qwiklabs.com/public_profiles/63c622a7-724f-4a30-bd92-0d22df30c2f8',
-    logo: '/logos/data-science-gcp.png',
-    description:
-      'Hands-on labs derived from the book Data Science on Google Cloud Platform by Valliappa Lakshmanan, covering ingestion, preparation, processing, querying, exploring, and visualizing data sets using Google Cloud tools and services.',
-  },
-  {
-    title: 'Data Science on Google Cloud: Machine Learning',
-    issuer: 'Google Cloud – Qwiklabs',
-    date: 'Jun 2020',
-    credentialUrl:
-      'https://google-run.qwiklabs.com/public_profiles/63c622a7-724f-4a30-bd92-0d22df30c2f8',
-    logo: '/logos/data-science-gcp-ml.png',
-    description:
-      'Hands-on labs derived from the book Data Science on Google Cloud Platform by Valliappa Lakshmanan, running full-fledged machine learning jobs with state-of-the-art tools and real-world data sets, all using Google Cloud tools and services.',
-  },
-  {
-    title: 'BigQuery for Machine Learning',
-    issuer: 'Google Cloud – Qwiklabs',
-    date: 'Jun 2020',
-    credentialUrl:
-      'https://google-run.qwiklabs.com/public_profiles/63c622a7-724f-4a30-bd92-0d22df30c2f8',
-    logo: '/logos/bigquery.png',
-    description:
-      'Build ML models in minutes instead of hours using just SQL. BigQuery ML democratizes machine learning by letting data analysts create, train, evaluate, and predict with models using existing SQL tools and skills. Experiment with different model types and learn what makes a good model.',
-  },
-  {
-    title: 'Intro to ML: Image Processing on GCP',
-    issuer: 'Google Cloud – Qwiklabs',
-    date: 'Jun 2020',
-    credentialUrl:
-      'https://google-run.qwiklabs.com/public_profiles/63c622a7-724f-4a30-bd92-0d22df30c2f8',
-    logo: '/logos/intro-to-ml.png',
-    description:
-      'Hands-on practice with Google Cloud Platform machine learning APIs applied to image processing — labeling images, detecting faces and landmarks, and extracting, analyzing, and translating text from within images.',
-  },
-  {
-    title: 'Google Cloud Essentials',
-    issuer: 'Google Cloud – Qwiklabs',
-    date: 'Jun 2020',
-    credentialUrl:
-      'https://google.qwiklabs.com/public_profiles/63c622a7-724f-4a30-bd92-0d22df30c2f8',
-    logo: '/logos/google-cloud-essentials.png',
-    description:
-      'Hands-on practice with Google Cloud’s fundamental tools and services — from writing Cloud Shell commands and deploying a first virtual machine, to running applications on Kubernetes Engine or with load balancing.',
-  },
-  {
-    title: 'Building Chatbots in Python',
-    issuer: 'DataCamp',
-    date: 'May 2020',
-    credentialUrl:
-      'https://www.datacamp.com/statement-of-accomplishment/course/e1b85318dbc141640a70f98c5124e173bd32ff79',
-    logo: '/logos/datacamp.png',
-    description:
-      'Learn the fundamentals of building conversational bots using rule-based systems as well as machine learning.',
-  },
-  {
-    title: 'Accounting Fundamentals',
-    issuer: 'Corporate Finance Institute (CFI)',
-    date: 'Jun 2019',
-    credentialUrl: 'https://www.credential.net/13129205',
-    logo: '/logos/cfi.png',
-    description:
-      'Explore the layout of the balance sheet, income statement, and cash flow statement, and demonstrate how to prepare financial statements from scratch.',
-  },
-  {
-    title: 'Excel Fundamentals — Formulas for Finance',
-    issuer: 'Corporate Finance Institute (CFI)',
-    date: 'Jun 2019',
-    // TODO: source HTML was truncated — add the real credential URL.
-    credentialUrl: '',
-    logo: '/logos/cfi.png',
-    description:
-      'Master the essential Excel formulas and functions used in financial analysis and modeling.',
   },
 ];
 

@@ -294,7 +294,20 @@ export function Hero() {
           {/* Legend for the field behind the copy. Permanent: the invitation is
               worth keeping for anyone who arrives after the first click. */}
           <motion.div variants={it} className="mt-8 hidden md:block">
-            <p className="font-mono text-xs text-muted/60">{LEGENDS[variant]}</p>
+            <p className="font-mono text-xs text-muted/60">
+              {LEGENDS[variant]}
+              {variant !== 'retrieval' && (
+                <>
+                  {' · '}
+                  <a
+                    href="#agent-runtime"
+                    className="underline decoration-dotted underline-offset-4 transition-colors duration-[var(--m-dur)] hover:text-cyan"
+                  >
+                    zoom out: how it runs at scale ↓
+                  </a>
+                </>
+              )}
+            </p>
           </motion.div>
         </motion.div>
       </Container>

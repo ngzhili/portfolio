@@ -2,7 +2,7 @@
 
 /**
  * Navbar — fixed, translucent, blurred top bar.
- *  • Desktop (≥768px): inline section links + a "Blog" link.
+ *  • Desktop (≥768px): inline section links.
  *  • Mobile (<768px): accessible hamburger menu (aria-expanded, Esc to close,
  *    closes on link click, locks body scroll while open, focus moves into menu).
  *
